@@ -27,9 +27,9 @@ class APSensor(val context: Context, var sensitivity: Float, val handler: Handle
     init {
         sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        gyroscope = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
         tap = TapRT(context, 153600000L)
         heuristicMode = isHeuristicMode(context) || tap.tflite?.isModelLoaded != true
+        gyroscope = if (heuristicMode) null else sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
         samplingIntervalNs = 2400000L
         callback = APCallback()
     }
@@ -69,14 +69,14 @@ class APSensor(val context: Context, var sensitivity: Float, val handler: Handle
         }
 
         fun setListening(listening: Boolean, samplingPeriod: Int) {
-            if (!listening || accelerometer == null || gyroscope == null) {
+            val registered = listening && accelerometer != null && sensorManager != null &&
+                sensorManager.registerListener(callback, accelerometer, samplingPeriod, handler) &&
+                (heuristicMode || (gyroscope != null &&
+                    sensorManager.registerListener(callback, gyroscope, samplingPeriod, handler)))
+            if (!registered) {
                 sensorManager?.unregisterListener(callback)
-                setListening(false)
-            } else {
-                sensorManager?.registerListener(callback, accelerometer, samplingPeriod, handler)
-                sensorManager?.registerListener(callback, gyroscope, samplingPeriod, handler)
-                setListening(true)
             }
+            setListening(registered)
         }
 
         fun updateSensitivity() {
